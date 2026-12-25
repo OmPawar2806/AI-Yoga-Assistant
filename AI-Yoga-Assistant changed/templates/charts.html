@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Charts</title>
+  <style>
+    body { font-family: Arial, sans-serif; background:#0d1117; color:#e6edf3; margin:0; }
+    header { padding:16px 24px; background:#161b22; display:flex; align-items:center; justify-content:space-between; }
+    a.nav { color:#58a6ff; text-decoration:none; margin-right:16px; }
+    .wrap { padding:24px; }
+    .bar { background:#eee; width:360px; height:14px; position:relative; border-radius:7px; overflow:hidden; }
+    .fill { height:14px; }
+    .row { margin:10px 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <div><strong>Yoga Assistant</strong></div>
+    <nav>
+      <a class="nav" href="/">Home</a>
+      <a class="nav" href="/yoga">Live</a>
+      <a class="nav" href="/charts">Charts</a>
+      <a class="nav" href="/tracks">Tracks</a>
+    </nav>
+  </header>
+  <div class="wrap">
+    <h2>Session accuracy</h2>
+    <div id="chart-root"></div>
+  </div>
+
+  <script>
+    const values = {{ values|tojson }};
+    const labels = {{ labels|tojson }};
+    const colors = {{ colors|tojson }};
+    const root = document.getElementById('chart-root');
+    if (!values || values.length === 0) {
+      root.innerHTML = '<p>No accuracy data yet. Start the camera on the Live page.</p>';
+    } else {
+      root.innerHTML = labels.map((l,i) => `
+        <div class="row">
+          <div>${l}: ${values[i].toFixed(0)}%</div>
+          <div class="bar"><div class="fill" style="width:${Math.min(100, Math.max(0, values[i]))}%; background:${colors[i]}"></div></div>
+        </div>
+      `).join('');
+    }
+  </script>
+</body>
+</html>

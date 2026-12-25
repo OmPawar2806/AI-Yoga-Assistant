@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Tracks</title>
+  <style>
+    body { font-family: Arial, sans-serif; background:#0d1117; color:#e6edf3; margin:0; }
+    header { padding:16px 24px; background:#161b22; display:flex; align-items:center; justify-content:space-between; }
+    a.nav { color:#58a6ff; text-decoration:none; margin-right:16px; }
+    .wrap { padding:24px; }
+    .grid { display:grid; grid-template-columns: 1fr; gap:24px; }
+    .card { background:#161b22; border:1px solid #30363d; border-radius:8px; padding:16px; }
+    canvas { width:100%; height:300px; background:#0d1117; border:1px solid #30363d; border-radius:8px; }
+    .muted { color:#8b949e; }
+  </style>
+</head>
+<body>
+  <header>
+    <div><strong>Yoga Assistant</strong></div>
+    <nav>
+      <a class="nav" href="/">Home</a>
+      <a class="nav" href="/yoga">Live</a>
+      <a class="nav" href="/charts">Charts</a>
+      <a class="nav" href="/tracks">Tracks</a>
+    </nav>
+  </header>
+  <div class="wrap">
+    <h2>Tracks</h2>
+    <p class="muted">Accuracy report across your session with true per‑pose history.</p>
+    <div id="empty"></div>
+    <div class="grid">
+      <div class="card">
+        <h3>Overall accuracy trend</h3>
+        <canvas id="trend"></canvas>
+      </div>
+      <div class="card">
+        <h3>Average by pose</h3>
+        <canvas id="posebar"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    async function loadData() {
+      const r = await fetch('/tracks_data');
+      if (!r.ok) throw new Error('Failed to load data');
+      return await r.json();
+    }
+
+    function drawTrend(canvas, labels, values) {
+      const ctx = canvas.getContext('2d');
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      canvas.width = w * dpr; canvas.height = h * dpr; ctx.scale(dpr, dpr);
+
+      ctx.clearRect(0,0,w,h);
+      if (!values.length) {
+        ctx.fillStyle = '#8b949e';
+        ctx.fillText('No data yet. Start the Live session.', 10, 20);
+        return;
+      }
+      const padding = {l:40, r:12, t:12, b:28};
+      const plotW = w - padding.l - padding.r;
+      const plotH = h - padding.t - padding.b;
+      const maxV = Math.max(100, Math.ceil(Math.max(...values)/10)*10);
+      const minV = 0;
+
+      // axes
+      ctx.strokeStyle = '#30363d'; ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padding.l, padding.t);
+      ctx.lineTo(padding.l, padding.t+plotH);
+      ctx.lineTo(padding.l+plotW, padding.t+plotH);
+      ctx.stroke();
+
+      // y ticks
+      ctx.fillStyle = '#8b949e'; ctx.font = '12px sans-serif';
+      for (let v=0; v<=maxV; v+=20) {
+        const y = padding.t + plotH - (v-minV)/(maxV-minV)*plotH;
+        ctx.strokeStyle = '#21262d';
+        ctx.beginPath(); ctx.moveTo(padding.l, y); ctx.lineTo(padding.l+plotW, y); ctx.stroke();
+        ctx.fillText(v.toString(), 8, y+4);
+      }
+
+      // x labels
+      const n = labels.length;
+      for (let i=0;i<n;i++){
+        const x = padding.l + (n===1 ? plotW/2 : i*(plotW/(n-1)));
+        ctx.fillText(labels[i], x-16, padding.t+plotH+18);
+      }
+
+      // line
+      ctx.strokeStyle = '#58a6ff'; ctx.lineWidth = 2;
+      ctx.beginPath();
+      values.forEach((val, i) => {
+        const x = padding.l + (n===1 ? plotW/2 : i*(plotW/(n-1)));
+        const y = padding.t + plotH - (val-minV)/(maxV-minV)*plotH;
+        if (i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+      });
+      ctx.stroke();
+
+      // points
+      ctx.fillStyle = '#58a6ff';
+      values.forEach((val, i) => {
+        const x = padding.l + (n===1 ? plotW/2 : i*(plotW/(n-1)));
+        const y = padding.t + plotH - (val-minV)/(maxV-minV)*plotH;
+        ctx.beginPath(); ctx.arc(x,y,3,0,Math.PI*2); ctx.fill();
+      });
+    }
+
+    function drawPoseBars(canvas, poseMap) {
+      const ctx = canvas.getContext('2d');
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      canvas.width = w * dpr; canvas.height = h * dpr; ctx.scale(dpr, dpr);
+      ctx.clearRect(0,0,w,h);
+
+      const entries = Object.entries(poseMap);
+      if (!entries.length) {
+        ctx.fillStyle = '#8b949e';
+        ctx.fillText('No pose data yet.', 10, 20);
+        return;
+      }
+      const barH = 20, gap = 16, left = 100, right = 16, top = 16;
+      const maxBarW = w - left - right;
+      ctx.font = '12px sans-serif';
+
+      entries.forEach(([pose, val], i) => {
+        const y = top + i*(barH+gap);
+        // label
+        ctx.fillStyle = '#e6edf3';
+        ctx.fillText(pose, 10, y + barH - 5);
+        // bar bg
+        ctx.fillStyle = '#30363d';
+        ctx.fillRect(left, y, maxBarW, barH);
+        // color by threshold
+        const color = val>=90 ? '#00a65a' : val>=75 ? '#f39c12' : '#dd4b39';
+        ctx.fillStyle = color;
+        ctx.fillRect(left, y, Math.max(0, Math.min(1, val/100)) * maxBarW, barH);
+        // value text
+        ctx.fillStyle = '#e6edf3';
+        ctx.fillText(`${val.toFixed(0)}%`, left + maxBarW + 8, y + barH - 5);
+      });
+    }
+
+    (async () => {
+      try {
+        const data = await loadData();
+        const empty = document.getElementById('empty');
+        if (!data.sets || data.sets.length === 0) {
+          empty.innerHTML = '<p class="muted">No accuracy data yet. Open Live and hold a pose.</p>';
+        }
+        drawTrend(document.getElementById('trend'), data.labels || [], data.sets || []);
+        drawPoseBars(document.getElementById('posebar'), data.pose_breakdown || {});
+      } catch(e) {
+        document.getElementById('empty').innerHTML = '<p class="muted">Failed to load tracks data.</p>';
+        console.error(e);
+      }
+    })();
+  </script>
+</body>
+</html>

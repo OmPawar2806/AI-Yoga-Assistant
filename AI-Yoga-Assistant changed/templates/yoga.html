@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Live Coaching</title>
+  <style>
+    body { font-family: Arial, sans-serif; background:#0d1117; color:#e6edf3; margin:0; }
+    header { padding:16px 24px; background:#161b22; display:flex; align-items:center; justify-content:space-between; }
+    a.nav { color:#58a6ff; text-decoration:none; margin-right:16px; }
+    .panel { padding:16px 24px; }
+    .row { display:flex; gap:24px; flex-wrap:wrap; }
+    .card { background:#161b22; border:1px solid #30363d; border-radius:8px; padding:16px; }
+    .status { margin-left:10px; color:#28a745; }
+    img, video { border-radius:8px; border:1px solid #30363d; }
+    .muted { color:#8b949e; }
+  </style>
+</head>
+<body>
+  <header>
+    <div><strong>Yoga Assistant</strong></div>
+    <nav>
+      <a class="nav" href="/">Home</a>
+      <a class="nav" href="/yoga">Live</a>
+      <a class="nav" href="/charts">Charts</a>
+      <a class="nav" href="/tracks">Tracks</a>
+    </nav>
+  </header>
+
+  <div class="panel">
+    <div style="margin:10px 0;">
+      <label for="poseSel">Pose:</label>
+      <select id="poseSel">
+        <option>tadasan</option>
+        <option>vrksana</option>
+        <option>balasana</option>
+        <option>trikonasana</option>
+        <option>virabhadrasana</option>
+        <option>adhomukha</option>
+      </select>
+      <span id="poseStatus" class="status"></span>
+    </div>
+
+    <div class="row">
+      <div class="card">
+        <img id="stream" src="/video_feed" alt="Video stream" />
+      </div>
+
+      <div class="card" style="flex:1; min-width:260px;">
+        <h3>Reference</h3>
+        <img id="refImg" alt="Reference pose" style="width:100%; max-width:360px;" />
+        <p id="refCaption" class="muted">Reference: —</p>
+        <h3 style="margin-top:16px;">Tips</h3>
+        <ul>
+          <li>Stand fully in frame with consistent lighting.</li>
+          <li>Hold the pose for a few seconds to stabilize the score.</li>
+          <li>Use the pose selector to switch references and targets.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const sel = document.getElementById('poseSel');
+    const statusEl = document.getElementById('poseStatus');
+
+    async function loadRefImage(poseName) {
+      try {
+        const q = poseName ? ('?pose=' + encodeURIComponent(poseName)) : '';
+        const r = await fetch('/pose_image' + q);
+        const j = await r.json();
+        document.getElementById('refImg').src = j.url;
+        document.getElementById('refCaption').textContent = 'Reference: ' + (j.pose || poseName);
+      } catch (e) {
+        console.error('Reference image load failed', e);
+      }
+    }
+
+    // Initial load uses current dropdown value
+    window.addEventListener('DOMContentLoaded', () => {
+      loadRefImage(sel.value);
+    });
+
+    // Change pose on server, then refresh reference image
+    sel.addEventListener('change', async () => {
+      const fd = new FormData();
+      fd.append('pose', sel.value);
+      try {
+        const r = await fetch('/set_pose', { method:'POST', body: fd });
+        const j = await r.json();
+        statusEl.textContent = j.ok ? `Pose set: ${j.pose}` : `Error: ${j.error}`;
+        statusEl.style.color = j.ok ? '#28a745' : '#dc3545';
+        await loadRefImage(sel.value);
+      } catch(e) {
+        statusEl.textContent = 'Network error';
+        statusEl.style.color = '#dc3545';
+      }
+    });
+  </script>
+</body>
+</html>
